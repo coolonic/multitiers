@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "multitiers",
+  "version": "1.0.0+mc1.21.11",
+  "name": "MultiTiers",
+  "description": "Shows MCTiers, PvPTiers and SubTiers rankings next to player names, with a /tiers profile and lookup screen.",
+  "authors": ["aryan"],
+  "license": "GPL-3.0",
+  "icon": "assets/multitiers/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.multitiers.MultiTiers"
+    ]
+  },
+  "mixins": [
+    "multitiers.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.17",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

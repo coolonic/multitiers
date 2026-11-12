@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.multitiers.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "PlayerMixin",
+    "PlayerTabOverlayMixin",
+    "TextDisplayRendererMixin",
+    "NameTagOverrideMixin",
+    "ServerNameTagMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
