@@ -8,11 +8,15 @@ import dev.multitiers.render.Icons;
 import dev.multitiers.render.SkinModel3D;
 import dev.multitiers.tier.Msm;
 import dev.multitiers.tier.PointsX;
+import dev.multitiers.tier.Predictor;
+import dev.multitiers.tier.Ranking;
 import dev.multitiers.tier.TierCache;
 import dev.multitiers.tier.TierList;
 import dev.multitiers.tier.TierText;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -41,6 +45,8 @@ public class TiersScreen extends Screen {
    private final TiersView view = new TiersView();
    private final Anim.Tween open = new Anim.Tween(0.0F).to(1.0F, 420L, Anim.OUT_CUBIC);
    private Layer chrome;
+   private Layer back;
+   private float k = 1.0F;
    private Layer ui;
    private Layer tip;
    private boolean chromeDirty = true;
@@ -86,24 +92,31 @@ public class TiersScreen extends Screen {
       this.h = 360;
       this.gx = Crisp.center(this.width, this.w * this.u);
       this.gy = Crisp.center(this.height, this.h * this.u);
+      this.k = k;
       this.chrome = new Layer("chrome", -26, -26, this.w + 52, this.h + 52, k);
+      this.back = new Layer("back", 0, 0, this.w, this.h, k);
       this.ui = new Layer("ui", 0, 0, this.w, this.h, k);
       this.tip = new Layer("tip", 0, 0, 270, 200, k);
+      this.view.glass = Glass.ready();
       this.view.layout(0.0F, 0.0F, this.w, this.h);
       this.view.clipboard = () -> this.minecraft.keyboardHandler.getClipboard();
       this.view.playerName = this.tab == TiersScreen.Tab.LOOKUP ? (lookupProfile != null ? lookupProfile.name() : "") : this.ownProfile().name();
       this.view.searching = searching;
       Supplier<PlayerSkin> skin = this.tab == TiersScreen.Tab.LOOKUP ? lookupSkin : this.ownSkin();
-      float sx = 8.0F;
-      float sy = 42.0F;
-      float sw = 100.0F;
-      float sh = this.h - 34 - 16;
+      if (this.tab == TiersScreen.Tab.SETTINGS) {
+         skin = null;
+      }
+
+      float sx = this.view.cardX();
+      float sy = this.view.cardY();
+      float sw = this.view.cardW();
+      float sh = this.view.cardH();
       this.view.hasModel = skin != null;
       if (skin != null) {
-         int modelH = (int)Math.min(sh - 52.0F, 200.0F);
-         int modelW = (int)Math.min(sw - 14.0F, modelH * 2 / 3.0F);
+         int modelH = (int)Math.min(sh - 56.0F, 230.0F);
+         int modelW = (int)Math.min(sw - 28.0F, modelH * 2 / 3.0F);
          int mx = Math.round(sx + (sw - modelW) / 2.0F);
-         int my = Math.round(sy + (sh - 34.0F - modelH) / 2.0F + 4.0F);
+         int my = Math.round(sy + 12.0F + (sh - 56.0F - modelH) / 2.0F);
          SkinModel3D model = new SkinModel3D(Math.round(modelW * this.u), Math.round(modelH * this.u), Minecraft.getInstance().getEntityModels(), skin);
          model.setPosition(Math.round(this.gx + mx * this.u), Math.round(this.gy + my * this.u));
          this.addRenderableWidget(model);
@@ -126,6 +139,10 @@ public class TiersScreen extends Screen {
          this.chrome.close();
       }
 
+      if (this.back != null) {
+         this.back.close();
+      }
+
       if (this.ui != null) {
          this.ui.close();
       }
@@ -134,7 +151,7 @@ public class TiersScreen extends Screen {
          this.tip.close();
       }
 
-      this.chrome = this.ui = this.tip = null;
+      this.chrome = this.back = this.ui = this.tip = null;
       this.tipKey = "";
    }
 
@@ -258,10 +275,17 @@ public class TiersScreen extends Screen {
       if (!query.matches("[A-Za-z0-9_]{1,16}")) {
          lookupError = "That isn't a valid username";
          this.view.invalidate();
+         if (this.tab != TiersScreen.Tab.LOOKUP) {
+            this.switchTab(TiersScreen.Tab.LOOKUP);
+         }
       } else {
          searching = true;
          lookupError = null;
-         this.rebuildIfOpen();
+         if (this.tab != TiersScreen.Tab.LOOKUP) {
+            this.switchTab(TiersScreen.Tab.LOOKUP);
+         } else {
+            this.rebuildIfOpen();
+         }
          TierCache.lookup(query).whenComplete((profile, err) -> Minecraft.getInstance().execute(() -> {
             searching = false;
             if (err == null && profile != null && !profile.isEmpty()) {
@@ -343,7 +367,32 @@ public class TiersScreen extends Screen {
       this.view.searching = searching;
       if (key != this.dataKey) {
          this.dataKey = key;
+         this.view.estimates = this.predict(cols);
+         this.view.playerName = this.tab == TiersScreen.Tab.LOOKUP
+            ? (lookupProfile != null ? lookupProfile.name() : "")
+            : this.ownProfile().name();
          this.view.invalidate();
+         this.view.markBack();
+      }
+   }
+
+   private List<Predictor.Estimate> predict(List<TiersView.Column> cols) {
+      if (cols == null) {
+         return List.of();
+      } else {
+         Map<TierList, List<Ranking>> byList = new LinkedHashMap<>();
+
+         for (TiersView.Column col : cols) {
+            if (col.profile() != null && !col.profile().rankings().isEmpty()) {
+               byList.put(col.list(), col.profile().rankings());
+            }
+         }
+
+         try {
+            return Predictor.estimate(byList, System.currentTimeMillis() / 1000L);
+         } catch (RuntimeException e) {
+            return List.of();
+         }
       }
    }
 
@@ -356,6 +405,12 @@ public class TiersScreen extends Screen {
             this.view.drawChrome(this.chrome.canvas);
             this.chrome.upload();
             this.chromeDirty = false;
+         }
+
+         if (this.view.needsBack()) {
+            this.back.canvas.clear();
+            this.view.drawBack(this.back.canvas);
+            this.back.upload();
          }
 
          if (this.view.needsRedraw()) {
@@ -372,16 +427,38 @@ public class TiersScreen extends Screen {
 
    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
       float open = this.open.get();
-      this.renderBlurredBackground(g);
+      boolean glass = Glass.ready();
+      if (glass != this.view.glass) {
+         this.view.glass = glass;
+         this.chromeDirty = true;
+      }
+
+      if (glass) {
+         Glass.update();
+         glass = Glass.ready();
+      } else {
+         this.renderBlurredBackground(g);
+      }
+
       g.pose().pushMatrix();
       g.pose().identity();
-      g.fillGradient(0, 0, this.width, this.height, Anim.fade(PointsX.bg(-16118764), 0.3F * open), Anim.fade(PointsX.bg(-16447990), 0.52F * open));
+      float dimTop = glass ? 0.14F : 0.3F;
+      float dimBottom = glass ? 0.28F : 0.52F;
+      g.fillGradient(0, 0, this.width, this.height, Anim.fade(PointsX.bg(-16118764), dimTop * open), Anim.fade(PointsX.bg(-16447990), dimBottom * open));
       g.pose().popMatrix();
       if (this.chrome != null) {
          g.pose().pushMatrix();
          g.pose().translate(this.gx, this.gy);
          g.pose().scale(this.u, this.u);
          this.chrome.blit(g, open);
+         if (glass) {
+            Glass.draw(g, 0, 0, this.w, this.h, TiersView.RADIUS * this.k, 14.0F * this.k / 2.4F, Theme.isLight(), open);
+         }
+
+         if (this.back != null) {
+            this.back.blit(g, Math.min(1.0F, open * 1.4F));
+         }
+
          g.pose().popMatrix();
       }
    }
