@@ -30,6 +30,10 @@ public final class KitDetector {
    private KitDetector() {
    }
 
+   static void forget(boolean subtiers) {
+      ACTIVE.keySet().removeIf(list -> list == TierList.SUBTIERS == subtiers);
+   }
+
    public static String active(TierList list) {
       return ACTIVE.get(list);
    }
@@ -57,8 +61,8 @@ public final class KitDetector {
          }
       }
 
-      mainKit = KitPick.finMain(mainKit);
-      subKit = KitPick.finSub(subKit);
+      mainKit = KitPick.finishMain(mainKit);
+      subKit = KitPick.finishSub(subKit);
       List<String> changes = new ArrayList<>();
 
       for (TierList list : TierList.values()) {

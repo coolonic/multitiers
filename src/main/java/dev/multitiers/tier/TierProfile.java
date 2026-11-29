@@ -8,6 +8,17 @@ import java.util.List;
 import java.util.Map.Entry;
 
 public record TierProfile(TierList list, String name, String region, int points, int overall, List<Ranking> rankings) {
+   /** Every profile, however it was built, lists its kits best tier first. */
+   public TierProfile {
+      rankings = rankings.stream()
+         .sorted(
+            Comparator.comparingInt(Ranking::score)
+               .thenComparing(Ranking::retired)
+               .thenComparingInt(r -> list.order(r.mode()))
+         )
+         .toList();
+   }
+
    public static TierProfile parse(TierList list, JsonObject obj) {
       List<Ranking> rankings = new ArrayList<>();
       JsonElement rankingsEl = obj.get("rankings");
@@ -22,21 +33,18 @@ public record TierProfile(TierList list, String name, String region, int points,
          }
       }
 
-      rankings.sort(Comparator.comparingInt(rx -> list.order(rx.mode())));
       return new TierProfile(
          list,
          str(obj, "name", "?"),
          str(obj, "region", "??"),
          obj.has("points") && !obj.get("points").isJsonNull() ? obj.get("points").getAsInt() : 0,
          obj.has("overall") && !obj.get("overall").isJsonNull() ? obj.get("overall").getAsInt() : 0,
-         List.copyOf(rankings)
+         rankings
       );
    }
 
    public static TierProfile of(TierList list, String name, String region, int points, int overall, List<Ranking> rankings) {
-      List<Ranking> sorted = new ArrayList<>(rankings);
-      sorted.sort(Comparator.comparingInt(r -> list.order(r.mode())));
-      return new TierProfile(list, name, region, points, overall, List.copyOf(sorted));
+      return new TierProfile(list, name, region, points, overall, rankings);
    }
 
    private static String str(JsonObject obj, String key, String fallback) {
@@ -83,6 +91,24 @@ public record TierProfile(TierList list, String name, String region, int points,
       }
 
       return List.of();
+   }
+
+   /** 0 for Rookie up to 6 for Combat Grandmaster, in step with {@link #title()}. */
+   public int titleLevel() {
+      int masterAt = this.list == TierList.PVPTIERS ? 200 : 250;
+      if (this.list != TierList.PVPTIERS && this.points >= 400) {
+         return 6;
+      } else if (this.points >= masterAt) {
+         return 5;
+      } else if (this.points >= 100) {
+         return 4;
+      } else if (this.points >= 50) {
+         return 3;
+      } else if (this.points >= 20) {
+         return 2;
+      } else {
+         return this.points >= 10 ? 1 : 0;
+      }
    }
 
    public String title() {

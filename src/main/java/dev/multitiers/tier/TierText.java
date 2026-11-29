@@ -68,7 +68,7 @@ public final class TierText {
                      picks = entry.profile().selectMode(List.of(detected), config.showRetired);
                   }
 
-                  if (KitPick.fallbackAllowed(picks.isEmpty())) {
+                  if (picks.isEmpty()) {
                      picks = entry.profile().select(config.displayMode, config.showRetired);
                   }
 

@@ -1,5 +1,9 @@
 #version 330
 
+#ifndef DESIGN_W
+#define DESIGN_W 880.0
+#endif
+
 layout(std140) uniform DynamicTransforms {
     mat4 ModelViewMat;
     vec4 ColorModulator;
@@ -20,7 +24,7 @@ layout(std140) uniform Globals {
 uniform sampler2D Sampler0;
 
 in vec2 texCoord0;   // 0..1 across the panel quad
-in vec4 vertexColor; // r = corner radius px, g = refraction px, b = light theme, a = opacity
+in vec4 vertexColor; // rg = cursor position, a = opacity
 
 out vec4 fragColor;
 
@@ -31,9 +35,10 @@ float hash(vec2 p) {
 void main() {
     // Panel size in framebuffer pixels, recovered from the UV derivatives.
     vec2 sz = 1.0 / max(vec2(abs(dFdx(texCoord0.x)), abs(dFdy(texCoord0.y))), vec2(1e-6));
-    float radius = min(vertexColor.r * 255.0, min(sz.x, sz.y) * 0.5);
-    float refr = vertexColor.g * 255.0;
-    float light = vertexColor.b;
+    float unit = sz.x / float(DESIGN_W); // framebuffer pixels per design unit
+    float radius = min(18.0 * unit, min(sz.x, sz.y) * 0.5);
+    float refr = 8.0 * unit;
+    vec2 cursor = (vertexColor.rg * 1.5 - 0.25) * sz;
     float opacity = vertexColor.a;
 
     // Signed distance to the rounded rectangle (negative inside).
@@ -69,25 +74,30 @@ void main() {
     col.g = texture(Sampler0, uv + bend * px).g;
     col.b = texture(Sampler0, uv + bend * px * 1.2).b;
 
-    // Frosted glass tone: boost saturation, then tint toward the theme colour.
+    // Frosted glass tone: boost saturation, then tint toward dark.
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(lum), col, 1.35);
     vec3 tintDark = vec3(0.055, 0.065, 0.10);
-    vec3 tintLight = vec3(0.94, 0.96, 1.0);
-    col = mix(col, mix(tintDark, tintLight, light), mix(0.40, 0.52, light));
+    col = mix(col, tintDark, 0.38);
 
     // Soft sheen from the top-left plus a faint vertical falloff.
     float sheen = clamp(1.0 - (texCoord0.x * 0.6 + texCoord0.y * 0.9), 0.0, 1.0);
-    col += sheen * mix(0.07, 0.05, light);
+    col += sheen * 0.07;
 
-    // Directional specular on the bevel and a thin bright rim.
+    // The cursor is a soft light held just above the pane.
+    vec2 toCursor = cursor - texCoord0 * sz;
+    float cd = length(toCursor) / unit;
+    float spot = exp(-cd * cd / (150.0 * 150.0));
+    float edgeLight = exp(-cd * cd / (230.0 * 230.0));
+    col += spot * 0.085;
+
+    // Soft light on the bevel and only a faint glint on the edge, both stronger near the cursor.
     vec2 lightDir = normalize(vec2(-0.55, 0.85));
     float facing = max(dot(g, lightDir), 0.0);
-    col += t * t * facing * 0.20;
-    float rim = smoothstep(1.8, 0.0, e);
-    col += rim * (0.22 + 0.55 * pow(facing, 1.4));
-    col -= rim * (1.0 - facing) * 0.04 * light;
-
+    col += t * t * (facing * 0.10 + edgeLight * 0.16);
+    float rim = 1.0 - smoothstep(0.4 * unit, 1.4 * unit, e);
+    col += rim * (0.03 + 0.07 * facing + 0.22 * edgeLight);
+    
     // Fine grain keeps the blur from banding.
     col += (hash(gl_FragCoord.xy) - 0.5) * 0.022;
 

@@ -26,6 +26,11 @@ public final class Labels {
       }
    }
 
+   /** The name with nothing shortened, for places that have room for it. */
+   public static String longName(TierList.Mode mode) {
+      return mode.title().replaceAll("\\bDia\\b", "Diamond").replaceAll("\\bNeth\\b", "Netherite");
+   }
+
    public static String alias(String var0) {
       if (var0 == null) {
          return null;
@@ -93,6 +98,12 @@ public final class Labels {
    }
 
    public static String pointsLine(Ranking var0, TierList var1) {
+      Ranking scored = var0.counted(var1);
+      String line = basePointsLine(scored, var1);
+      return scored == var0 ? line : line + " (from peak " + var0.peakLabel() + ")";
+   }
+
+   private static String basePointsLine(Ranking var0, TierList var1) {
       if (var1 != TierList.TIERTESTS && var1 != TierList.PVPHQ && var0.pos() == 2) {
          double var2 = new Ranking(var0.mode(), var0.tier(), 0, var0.tier(), 0, 0L, false).points(var1);
          double var4 = new Ranking(var0.mode(), var0.tier(), 1, var0.tier(), 1, 0L, false).points(var1);

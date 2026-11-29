@@ -8,7 +8,8 @@
     "PlayerTabOverlayMixin",
     "TextDisplayRendererMixin",
     "NameTagOverrideMixin",
-    "ServerNameTagMixin"
+    "ServerNameTagMixin",
+    "DuelBackdropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

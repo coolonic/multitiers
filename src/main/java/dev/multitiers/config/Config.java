@@ -32,6 +32,7 @@ public class Config {
    public boolean showRetired = true;
    public boolean prefix = false;
    public boolean autoDetect = true;
+   public boolean duelCard = true;
    public boolean separator = true;
    public boolean nametagOverride;
    public boolean detectMigrated;

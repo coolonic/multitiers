@@ -141,7 +141,28 @@ public record Ranking(String mode, int tier, int pos, int peakTier, int peakPos,
       }
    }
 
+   /**
+    * The tier a list awards points for. MCTiers, PvPTiers and SubTiers score the peak tier; Mace Submodes scores
+    * whichever of current and peak is better; the other lists score the current tier. Checked against each site's
+    * own totals in November 2026.
+    */
+   public Ranking counted(TierList list) {
+      boolean usePeak = switch (list) {
+         case MCTIERS, PVPTIERS, SUBTIERS -> true;
+         case MACE_SUBMODES -> this.peakTier * 3 + divisionOrder(this.peakPos) < this.score();
+         default -> false;
+      };
+      return usePeak && this.hasPeak()
+         ? new Ranking(this.mode, this.peakTier, this.peakPos, this.peakTier, this.peakPos, this.attained, this.retired, this.graded)
+         : this;
+   }
+
    public int points(TierList var1) {
+      Ranking scored = this.counted(var1);
+      if (scored != this) {
+         return scored.points(var1);
+      }
+
       if (var1 == TierList.PVPHQ) {
          return PointsX.hq(this);
       } else if (var1 == TierList.TIERTESTS) {

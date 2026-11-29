@@ -3,6 +3,7 @@ package dev.multitiers;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.multitiers.config.Config;
+import dev.multitiers.gui.DuelCard;
 import dev.multitiers.gui.TiersScreen;
 import dev.multitiers.tier.KitDetector;
 import dev.multitiers.tier.PointsX;
@@ -13,6 +14,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.EndTick;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -28,13 +30,13 @@ public class MultiTiers implements ClientModInitializer {
       .map(m -> m.getMetadata().getVersion().getFriendlyString())
       .orElse("dev");
    private static Supplier<Screen> pendingScreen;
-
    public static Identifier id(String path) {
       return Identifier.fromNamespaceAndPath("multitiers", path);
    }
 
    public void onInitializeClient() {
       Config.load();
+      HudElementRegistry.addLast(id("duel_card"), DuelCard::render);
       ClientCommandRegistrationCallback.EVENT
          .register(
             (ClientCommandRegistrationCallback)(dispatcher, registryAccess) -> dispatcher.register(
@@ -56,6 +58,7 @@ public class MultiTiers implements ClientModInitializer {
             }
          }
 
+         DuelCard.tick(client);
          if (pendingScreen != null) {
             Supplier<Screen> screen = pendingScreen;
             pendingScreen = null;

@@ -226,6 +226,10 @@ public enum TierList {
       return var2 != null ? var2 : new TierList.Mode(id, prettify(id), '\u0000');
    }
 
+   public java.util.Set<String> modeIds() {
+      return java.util.Collections.unmodifiableSet(this.modes.keySet());
+   }
+
    public int order(String id) {
       int i = 0;
 

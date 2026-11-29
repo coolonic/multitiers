@@ -25,19 +25,25 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 public final class TierCache {
-   private static final long FOUND_TTL = Duration.ofMinutes(3L).toMillis();
-   private static final long ERROR_TTL = Duration.ofSeconds(30L).toMillis();
+   // Tiers change after a test, which is days apart. Opening the menu or searching someone asks again sooner.
+   private static final long FOUND_TTL = Duration.ofMinutes(30L).toMillis();
+   // most players on a server aren't ranked, so this is the answer worth remembering longest
+   private static final long NOT_FOUND_TTL = Duration.ofMinutes(60L).toMillis();
+   private static final long ERROR_TTL = Duration.ofSeconds(60L).toMillis();
+   private static final long BOARD_TTL = Duration.ofMinutes(30L).toMillis();
+   private static final long UNKNOWN_NAME_TTL = Duration.ofMinutes(5L).toMillis();
+   private static final int THREADS_PER_LIST = 2;
    private static final long NAME_TTL = Duration.ofMinutes(30L).toMillis();
    private static final AtomicInteger THREAD_ID = new AtomicInteger();
-   private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
-      Thread t = new Thread(r, "MultiTiers-Fetch-" + THREAD_ID.incrementAndGet());
-      t.setDaemon(true);
-      return t;
-   });
+   private static final Pattern PLAYER_NAME = Pattern.compile("[A-Za-z0-9_]{3,16}");
+   private static final Map<TierList, ExecutorService> QUEUES = new ConcurrentHashMap<>();
    private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5L)).followRedirects(Redirect.NORMAL).build();
    private static final Map<UUID, Map<TierList, TierCache.Entry>> PROFILES = new ConcurrentHashMap<>();
    private static final Map<String, TierCache.NameEntry> NAMES = new ConcurrentHashMap<>();
@@ -70,7 +76,10 @@ public final class TierCache {
    public static UUID resolve(UUID uuid, String name) {
       if (uuid != null && uuid.version() == 4) {
          return uuid;
-      } else if (name != null && !name.isEmpty()) {
+      } else if (uuid != null && uuid.version() == 2) {
+         // servers give their NPCs version 2 ids; there's nobody to look up
+         return null;
+      } else if (name != null && PLAYER_NAME.matcher(name).matches()) {
          String key = name.toLowerCase(Locale.ROOT);
          TierCache.NameEntry entry = NAMES.get(key);
          if (entry != null && (entry.loading() || System.currentTimeMillis() <= entry.expiresAt())) {
@@ -79,7 +88,7 @@ public final class TierCache {
             NAMES.put(key, new TierCache.NameEntry(Optional.empty(), true, 0L));
             NameResolver.resolve(name).whenComplete((profile, err) -> {
                Optional<UUID> resolved = err == null ? profile.map(GameProfile::id) : Optional.empty();
-               long ttl = resolved.isPresent() ? NAME_TTL : ERROR_TTL;
+               long ttl = resolved.isPresent() ? NAME_TTL : UNKNOWN_NAME_TTL;
                NAMES.put(key, new TierCache.NameEntry(resolved, false, System.currentTimeMillis() + ttl));
             });
             return null;
@@ -107,13 +116,70 @@ public final class TierCache {
       }
    }
 
+   /** Asks again about this player the next time they're read, if the answers are older than {@code ageMs}. */
+   public static void expireOlderThan(UUID uuid, long ageMs) {
+      Map<TierList, TierCache.Entry> lists = PROFILES.get(uuid);
+      if (lists != null) {
+         long now = System.currentTimeMillis();
+         lists.replaceAll((list, e) -> {
+            long ttl = e.state() == TierCache.State.FOUND ? FOUND_TTL : NOT_FOUND_TTL;
+            boolean answered = e.state() == TierCache.State.FOUND || e.state() == TierCache.State.NOT_FOUND;
+            return answered && now - (e.expiresAt() - ttl) > ageMs ? new TierCache.Entry(e.state(), e.profile(), 0L) : e;
+         });
+      }
+   }
+
+   /**
+    * PVPHQ doesn't say where a player is placed; finding out means searching its leaderboard. Only worth doing for a
+    * profile somebody is actually looking at.
+    */
+   public static void requestPlacement(UUID uuid) {
+      Map<TierList, TierCache.Entry> lists = PROFILES.get(uuid);
+      TierCache.Entry entry = lists == null ? null : lists.get(TierList.PVPHQ);
+      if (entry != null && entry.profile() != null && entry.profile().overall() == 0) {
+         PvphqRank.request(uuid, entry.profile().points());
+      }
+   }
+
+   static void setOverall(UUID uuid, TierList list, int overall) {
+      Map<TierList, TierCache.Entry> lists = PROFILES.get(uuid);
+      if (lists != null) {
+         lists.computeIfPresent(list, (l, e) -> {
+            TierProfile p = e.profile();
+            return p == null || p.overall() == overall
+               ? e
+               : new TierCache.Entry(e.state(), new TierProfile(p.list(), p.name(), p.region(), p.points(), overall, p.rankings()), e.expiresAt());
+         });
+      }
+   }
+
    public static void clear() {
       PROFILES.clear();
       NAMES.clear();
    }
 
+   /**
+    * Each list has its own queue so that one slow site can't hold up the rest. The newest request runs first: it's
+    * the player you're looking at now.
+    */
+   private static ExecutorService queue(TierList list) {
+      return QUEUES.computeIfAbsent(list, l -> {
+         LinkedBlockingDeque<Runnable> newestFirst = new LinkedBlockingDeque<>() {
+            @Override
+            public boolean offer(Runnable task) {
+               return this.offerFirst(task);
+            }
+         };
+         return new ThreadPoolExecutor(THREADS_PER_LIST, THREADS_PER_LIST, 0L, TimeUnit.MILLISECONDS, newestFirst, task -> {
+            Thread t = new Thread(task, "MultiTiers-" + l.name() + "-" + THREAD_ID.incrementAndGet());
+            t.setDaemon(true);
+            return t;
+         });
+      });
+   }
+
    private static void fetch(UUID uuid, TierList list) {
-      POOL.execute(() -> {
+      queue(list).execute(() -> {
          TierCache.Entry result;
          try {
             result = switch (list.format) {
@@ -123,12 +189,20 @@ public final class TierCache {
                case TIERTESTS -> fetchTiertests(uuid, list);
                case MACE_SUBMODES -> fetchMaceSubmodes(uuid, list);
             };
-         } catch (Exception var5) {
-            MultiTiers.LOGGER.debug("Failed to fetch {} profile for {}", new Object[]{list.displayName, uuid, var5});
+         } catch (Exception e) {
+            MultiTiers.LOGGER.debug("Failed to fetch {} profile for {}", new Object[]{list.displayName, uuid, e});
             result = new TierCache.Entry(TierCache.State.ERROR, null, System.currentTimeMillis() + ERROR_TTL);
          }
 
-         result = (TierCache.Entry)DiskCache.apply(list, uuid, result);
+         if (result.state() == TierCache.State.FOUND) {
+            DiskCache.save(list, uuid, result.profile());
+         } else if (result.state() == TierCache.State.ERROR) {
+            // the site is down or busy: last week's answer beats none
+            TierProfile saved = DiskCache.load(list, uuid);
+            if (saved != null) {
+               result = new TierCache.Entry(TierCache.State.FOUND, saved, System.currentTimeMillis() + ERROR_TTL);
+            }
+         }
          Map<TierList, TierCache.Entry> lists = PROFILES.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
          TierCache.Entry previous = lists.get(list);
          if (result.state() == TierCache.State.ERROR && previous != null && previous.profile() != null) {
@@ -144,7 +218,7 @@ public final class TierCache {
       if (var10000 != null) {
          return var10000;
       } else {
-         MsmGate.before(url);
+         HostGate.SHARED.await(url);
          HttpRequest request = HttpRequest.newBuilder(URI.create(url))
             .header("User-Agent", "MultiTiers/" + MultiTiers.VERSION)
             .header("Accept", "application/json")
@@ -152,7 +226,7 @@ public final class TierCache {
             .GET()
             .build();
          var10000 = CLIENT.send(request, BodyHandlers.ofString());
-         MsmGate.afterObj(var10000, url);
+         HostGate.SHARED.report(url, var10000);
          return var10000;
       }
    }
@@ -162,7 +236,7 @@ public final class TierCache {
    }
 
    private static TierCache.Entry notFound() {
-      return new TierCache.Entry(TierCache.State.NOT_FOUND, null, System.currentTimeMillis() + FOUND_TTL);
+      return new TierCache.Entry(TierCache.State.NOT_FOUND, null, System.currentTimeMillis() + NOT_FOUND_TTL);
    }
 
    private static TierCache.Entry failed(TierList list, UUID uuid, int status) {
@@ -332,7 +406,7 @@ public final class TierCache {
             }
 
             String name = isString(root.get("name")) ? root.get("name").getAsString() : uuid.toString();
-            return found(PvphqRank.apply(uuid, list, TierProfile.of(list, name, PointsX.region(root), PvphqRank.points(root, rankings, list), 0, rankings)));
+            return found(TierProfile.of(list, name, PointsX.region(root), PvphqRank.points(root, rankings, list), PvphqRank.known(uuid), rankings));
          }
       }
    }
@@ -423,14 +497,10 @@ public final class TierCache {
    private static void loadBoard(TierList list, TierCache.Board board) {
       try {
          Map<String, TierCache.Standing> map = new HashMap<>();
-         if (list.format == TierList.Format.PVPHQ) {
-            loadPvphqBoard(map);
-         } else {
-            loadMaceBoard(map);
-         }
+         MaceBoard.load(map);
 
          board.standings = map;
-         board.expiresAt = System.currentTimeMillis() + FOUND_TTL;
+         board.expiresAt = System.currentTimeMillis() + BOARD_TTL;
          applyStandings(list, map);
       } catch (Exception var6) {
          MultiTiers.LOGGER.debug("Failed to load {} leaderboard", list.displayName, var6);
@@ -438,14 +508,6 @@ public final class TierCache {
       } finally {
          board.loading = false;
       }
-   }
-
-   private static void loadPvphqBoard(Map<String, TierCache.Standing> out) throws Exception {
-      PvphqBoard.load(out);
-   }
-
-   private static void loadMaceBoard(Map<String, TierCache.Standing> out) throws Exception {
-      MaceBoard.load(out);
    }
 
    private static void applyStandings(TierList list, Map<String, TierCache.Standing> map) {
