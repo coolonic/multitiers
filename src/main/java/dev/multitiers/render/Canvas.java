@@ -1,6 +1,5 @@
 package dev.multitiers.render;
 
-import dev.multitiers.gui.Theme;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
@@ -92,13 +91,36 @@ public final class Canvas {
       this.rrect(x, y, w, h, r, thickness, top, bottom);
    }
 
+   /** An ellipse that fades smoothly from {@code color} at the centre to nothing at its edge. */
+   public void softEllipse(float cx, float cy, float rx, float ry, int color) {
+      float mx = this.X(cx);
+      float my = this.Y(cy);
+      float ex = rx * this.scale;
+      float ey = ry * this.scale;
+      int alpha = color >>> 24;
+      if (alpha != 0 && ex > 0.0F && ey > 0.0F) {
+         for (int y = Math.max(this.cy0, (int)Math.floor(my - ey)); y < Math.min(this.cy1, (int)Math.ceil(my + ey)); y++) {
+            float dy = (y + 0.5F - my) / ey;
+
+            for (int x = Math.max(this.cx0, (int)Math.floor(mx - ex)); x < Math.min(this.cx1, (int)Math.ceil(mx + ex)); x++) {
+               float dx = (x + 0.5F - mx) / ex;
+               float fade = 1.0F - (dx * dx + dy * dy);
+               if (fade > 0.0F) {
+                  int a = Math.round(alpha * fade * fade);
+                  if (a > 0) {
+                     this.blend(y * this.pw + x, color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, a);
+                  }
+               }
+            }
+         }
+      }
+   }
+
    public void fillCircle(float cx, float cy, float radius, int color) {
       this.rrect(cx - radius, cy - radius, radius * 2.0F, radius * 2.0F, radius, 0.0F, color, color);
    }
 
    private void rrect(float x, float y, float w, float h, float r, float thick, int top, int bottom) {
-      top = Theme.map(top);
-      bottom = Theme.map(bottom);
       if (!(w <= 0.0F) && !(h <= 0.0F) && (top >>> 24 != 0 || bottom >>> 24 != 0)) {
          float var9 = this.X(x);
          float var10 = this.Y(y);
@@ -271,8 +293,6 @@ public final class Canvas {
    }
 
    public void shadow(float x, float y, float w, float h, float r, float blur, int color, float dy) {
-      color = Theme.shadow(color);
-      dy = Theme.shadowAlpha(dy);
       if (color >>> 24 != 0) {
          float var9 = this.X(x);
          float var10 = this.Y(y);
@@ -345,7 +365,6 @@ public final class Canvas {
    }
 
    public float text(String s, Fonts.Weight weight, float size, float x, float cy, int color, int align) {
-      color = Theme.map(color);
       if (!s.isEmpty() && color >>> 24 != 0) {
          Fonts.Run var8 = Fonts.get(s, weight, size * this.scale);
          float var9 = var8.advance() / this.scale;

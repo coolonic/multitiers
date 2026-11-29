@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "multitiers",
-  "version": "1.0.0+mc1.21.11",
+  "version": "${version}",
   "name": "MultiTiers",
-  "description": "Shows MCTiers, PvPTiers and SubTiers rankings next to player names, with a /tiers profile and lookup screen.",
+  "description": "PvP tiers from MCTiers, PvPTiers, SubTiers, MCPVP, PVPHQ, TierTests and Mace Submodes on nametags and the tab list, with a /tiers menu, a duel opponent card and a points planner.",
   "authors": ["aryan"],
   "license": "GPL-3.0",
   "icon": "assets/multitiers/icon.png",

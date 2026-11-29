@@ -3,7 +3,6 @@ package dev.multitiers.tier;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.multitiers.config.Config;
-import dev.multitiers.gui.Theme;
 import dev.multitiers.gui.TiersView;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +16,7 @@ public final class PointsX {
    }
 
    public static double exact(Ranking var0, TierList var1) {
+      var0 = var0.counted(var1);
       if (var1 == TierList.PVPHQ) {
          return var0.points(var1);
       } else if (var0.pos() == 2) {
@@ -38,40 +38,8 @@ public final class PointsX {
       return (int)Math.round(var2);
    }
 
-   public static int clear() {
-      return Theme.isLight() ? 16777215 : 0;
-   }
-
    public static String rank(int var0) {
       return var0 > 0 ? "#" + var0 : "";
-   }
-
-   public static TierProfile same(UUID var0, TierList var1, TierProfile var2) {
-      return var2;
-   }
-
-   public static int lm(int var0) {
-      int var1 = var0 >>> 24;
-      if (var1 == 0) {
-         return var0;
-      } else {
-         if (var1 < 250) {
-            int var2 = var0 >> 16 & 0xFF;
-            int var3 = var0 >> 8 & 0xFF;
-            int var4 = var0 & 0xFF;
-            int var5 = Math.max(var2, Math.max(var3, var4));
-            int var6 = Math.min(var2, Math.min(var3, var4));
-            if (var5 - var6 < 28) {
-               if ((var5 + var6) / 2 < 128) {
-                  return var1 << 24 | 16777215;
-               }
-
-               return Math.min(255, (int)(var1 * 0.7)) << 24 | 6583435;
-            }
-         }
-
-         return Theme.hsl(var0);
-      }
    }
 
    public static String fmt(TierProfile var0) {
@@ -195,10 +163,6 @@ public final class PointsX {
          var0.separator = !var0.separator;
          Config.save();
       }, "Show the | and · separators between tiers and the player name");
-   }
-
-   public static int bg(int var0) {
-      return Theme.isLight() ? 0 : var0;
    }
 
    public static void resetLive() {

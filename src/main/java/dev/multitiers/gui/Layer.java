@@ -5,7 +5,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import dev.multitiers.MultiTiers;
 import dev.multitiers.render.Canvas;
-import dev.multitiers.tier.PointsX;
 import java.nio.IntBuffer;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
@@ -51,7 +50,7 @@ final class Layer implements AutoCloseable {
             int g = p >> 8 & 0xFF;
             int b = p & 0xFF;
             if (a == 0) {
-               out.put(i, PointsX.clear());
+               out.put(i, 0);
             } else {
                if (a < 255) {
                   r = Math.min(255, (r * 255 + a / 2) / a);

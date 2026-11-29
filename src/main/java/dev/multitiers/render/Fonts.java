@@ -8,11 +8,9 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.LineMetrics;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 
@@ -22,7 +20,6 @@ public final class Fonts {
    private static final FontRenderContext FRC = new FontRenderContext(null, true, true);
    private static final Map<Fonts.Weight, Font> BASE = new EnumMap<>(Fonts.Weight.class);
    private static final Map<String, Font> SIZED = new HashMap<>();
-   private static final Map<String, Font> DIGITS = new HashMap<>();
    private static final Map<String, Fonts.Run> CACHE = new LinkedHashMap<String, Fonts.Run>(512, 0.75F, true) {
       @Override
       protected boolean removeEldestEntry(Entry<String, Fonts.Run> eldest) {
@@ -49,47 +46,16 @@ public final class Fonts {
       String key = weight.ordinal() + ":" + Math.round(px * 4.0F) + ":" + s;
       Fonts.Run run = CACHE.get(key);
       if (run == null) {
-         run = render(s, sized(weight, px), digits(weight, px));
+         run = render(s, sized(weight, px));
          CACHE.put(key, run);
       }
 
       return run;
    }
 
-   private static Font digits(Fonts.Weight weight, float px) {
-      return DIGITS.computeIfAbsent(
-         weight.ordinal() + ":" + px, k -> new Font("SansSerif", weight.ordinal() >= Fonts.Weight.SEMIBOLD.ordinal() ? 1 : 0, 12).deriveFont(px)
-      );
-   }
-
-   private static boolean isDigit(char ch) {
-      return ch >= '0' && ch <= '9';
-   }
-
-   private static List<Entry<String, Font>> runs(String s, Font text, Font digits) {
-      List<Entry<String, Font>> out = new ArrayList<>();
-      int start = 0;
-
-      for (int i = 1; i <= s.length(); i++) {
-         if (i == s.length() || isDigit(s.charAt(i)) != isDigit(s.charAt(start))) {
-            out.add(Map.entry(s.substring(start, i), isDigit(s.charAt(start)) ? digits : text));
-            start = i;
-         }
-      }
-
-      return out;
-   }
-
-   private static Fonts.Run render(String s, Font font, Font digits) {
-      List<Entry<String, Font>> runs = runs(s, font, digits);
-      double adv = 0.0;
-
-      for (Entry<String, Font> r : runs) {
-         adv += r.getValue().getStringBounds(r.getKey(), FRC).getWidth();
-      }
-
+   private static Fonts.Run render(String s, Font font) {
+      float advance = (float)font.getStringBounds(s, FRC).getWidth();
       LineMetrics lm = font.getLineMetrics(s, FRC);
-      float advance = (float)adv;
       int ascent = (int)Math.ceil(lm.getAscent());
       int descent = (int)Math.ceil(lm.getDescent());
       int w = (int)Math.ceil(advance) + 4;
@@ -101,14 +67,8 @@ public final class Fonts {
       g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
       g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
       g.setColor(Color.WHITE);
-      float x = 2.0F;
-
-      for (Entry<String, Font> r : runs) {
-         g.setFont(r.getValue());
-         g.drawString(r.getKey(), x, (float)(ascent + 1));
-         x += (float)r.getValue().getStringBounds(r.getKey(), FRC).getWidth();
-      }
-
+      g.setFont(font);
+      g.drawString(s, 2.0F, (float)(ascent + 1));
       g.dispose();
       byte[] mask = new byte[w * h];
       int[] argb = img.getRGB(0, 0, w, h, null, 0, w);
@@ -138,10 +98,10 @@ public final class Fonts {
    }
 
    public static enum Weight {
-      REGULAR("Raleway-Regular.ttf"),
-      MEDIUM("Raleway-Medium.ttf"),
-      SEMIBOLD("Raleway-SemiBold.ttf"),
-      BOLD("Raleway-Bold.ttf");
+      REGULAR("Inter-Regular.ttf"),
+      MEDIUM("Inter-Medium.ttf"),
+      SEMIBOLD("Inter-SemiBold.ttf"),
+      BOLD("Inter-Bold.ttf");
 
       final String file;
 

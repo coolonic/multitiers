@@ -14,6 +14,9 @@ dependencies {
     mappings(loom.officialMojangMappings())
     modImplementation("net.fabricmc:fabric-loader:${project.property("loader_version")}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${project.property("fabric_api_version")}")
+
+    testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 java {
@@ -36,5 +39,9 @@ tasks.processResources {
 }
 
 tasks.jar {
-    from("LICENSE")
+    from("LICENSE", "LICENSE-TierTagger-MPL")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
