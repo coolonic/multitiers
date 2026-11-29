@@ -34,8 +34,33 @@ public final class PvphqTr {
    private static volatile String lastName = "";
 
    private record Info(
-      int rating, String tier, String next, int progress, int target, boolean hasTr, boolean recalibrating, int recalGames, int recalTarget, long at
+      int rating, String tier, String next, int progress, int target, boolean hasTr, boolean recalibrating, int recalGames, int recalTarget,
+      String testType, String testTier, int testGames, int testTarget, long at
    ) {
+   }
+
+   /** How far along a kit is towards its next tier. {@code series} is the promotion or defense under way, or null. */
+   public record Progress(String next, float fraction, String series) {
+   }
+
+   /** Null when PVPHQ gives nothing to measure: recalibrating, the top tier, or not fetched. */
+   public static PvphqTr.Progress progress(String name, String kit) {
+      PvphqTr.Info info = INFO.get(name.toLowerCase(Locale.ROOT) + "|" + kit);
+      if (info == null || info.recalibrating() || !info.hasTr() || info.target() <= 0 || info.next().isEmpty()) {
+         return null;
+      }
+
+      float fraction = Math.max(0.0F, Math.min(1.0F, (float)info.progress() / info.target()));
+      return new PvphqTr.Progress(info.next(), fraction, series(info));
+   }
+
+   private static String series(PvphqTr.Info info) {
+      if (info.testTarget() <= 0 || info.testTier().isEmpty()) {
+         return null;
+      }
+
+      String what = info.testType().equals("DEFENSE") ? "Defending " : "Promotion to ";
+      return what + info.testTier() + ": game " + info.testGames() + " of " + info.testTarget();
    }
 
    private PvphqTr() {
@@ -60,7 +85,8 @@ public final class PvphqTr {
                      name + "|" + PointsX.mode(text(kit, "gametype").toLowerCase(Locale.ROOT)),
                      new PvphqTr.Info(
                         number(kit, "rating"), text(kit, "tier"), text(kit, "nextTier"), number(kit, "tierProgress"), number(kit, "trTarget"),
-                        flag(kit, "hasTr"), flag(kit, "recalibrating"), number(kit, "recalGames"), number(kit, "recalTarget"), now
+                        flag(kit, "hasTr"), flag(kit, "recalibrating"), number(kit, "recalGames"), number(kit, "recalTarget"),
+                        text(kit, "testType"), text(kit, "testTier"), number(kit, "testGames"), number(kit, "testTarget"), now
                      )
                   );
                }
@@ -117,6 +143,11 @@ public final class PvphqTr {
          lines.add(new TiersView.Line("TR " + info.progress() + "/" + info.target() + "  •  " + percent + "%" + next, -1, false));
       } else {
          return;
+      }
+
+      String series = series(info);
+      if (series != null) {
+         lines.add(new TiersView.Line(series, -10133, false));
       }
 
       long seconds = Math.max(0L, (System.currentTimeMillis() - info.at()) / 1000L);

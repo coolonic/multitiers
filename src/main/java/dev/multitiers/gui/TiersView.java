@@ -574,6 +574,21 @@ public final class TiersView {
          }
 
          float room = x + w - 10.0F - labelW - 5.0F - tx;
+         // PVPHQ is the one list that says how far along each kit is towards its next tier
+         PvphqTr.Progress progress = list == TierList.PVPHQ ? PvphqTr.progress(this.playerName, r.mode()) : null;
+         if (progress != null) {
+            float meterW = 24.0F;
+            // a fixed slot for the label keeps the meters in one column
+            float meterX = x + w - 10.0F - 28.0F - meterW;
+            c.fillRRect(meterX, mid - 1.5F, meterW, 3.0F, 1.5F, Anim.fade(-1, 0.16F));
+            if (progress.fraction() > 0.0F) {
+               int fill = progress.series() == null ? accent : -10133;
+               c.fillRRect(meterX, mid - 1.5F, Math.max(3.0F, meterW * progress.fraction()), 3.0F, 1.5F, fill);
+            }
+
+            room = meterX - 5.0F - tx;
+         }
+
          String title = Labels.shortTitle(mode);
          String name = null;
          if (c.textWidth(Labels.longName(mode), Fonts.Weight.MEDIUM, 11.0F) <= room) {
