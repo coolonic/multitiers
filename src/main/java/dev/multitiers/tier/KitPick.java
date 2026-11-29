@@ -15,10 +15,7 @@ final class KitPick {
    }
 
    static KitDetector.Kit pickMain(KitDetector.Kit chosen, KitDetector.Kit match) {
-      // SMP is deliberately never picked here (behaviour carried over from earlier versions)
-      if (match == KitDetector.Kit.SMP) {
-         return chosen;
-      } else if (chosen == null) {
+      if (chosen == null) {
          return match;
       }
 
