@@ -39,7 +39,7 @@ tasks.processResources {
 }
 
 tasks.jar {
-    from("LICENSE")
+    from("LICENSE", "LICENSE-TierTagger-MPL")
 }
 
 tasks.test {
